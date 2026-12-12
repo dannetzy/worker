@@ -1,0 +1,115 @@
+
+const USERNAME = "DannnTzy";
+const CACHE_TTL = 60 * 60; // 1 hour
+
+const ALLOWED_ORIGIN = "https://danne.my.id";
+
+function corsHeaders(origin) {
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(data, status, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+    },
+  });
+}
+
+export async function handleMonkeytype(request, env, ctx) {
+  const origin = request.headers.get("Origin");
+
+  // Only allow requests from your website.
+  if (origin && origin !== ALLOWED_ORIGIN) {
+    return jsonResponse({ error: "Origin not allowed" }, 403);
+  }
+
+  const headers = corsHeaders(ALLOWED_ORIGIN);
+
+  // Handle browser CORS preflight.
+  if (request.method === "OPTIONS") {
+    return new Response(null, { headers });
+  }
+
+  if (request.method !== "GET") {
+    return jsonResponse(
+      { error: "Method not allowed" },
+      405,
+      { ...headers, Allow: "GET, OPTIONS" }
+    );
+  }
+
+  if (!env.MONKEYTYPE_API_KEY) {
+    return jsonResponse(
+      { error: "Monkeytype API key is not configured" },
+      500,
+      headers
+    );
+  }
+
+  const cache = caches.default;
+  const cacheKey = new Request(
+    "https://api.danne.my.id/cache/monkeytype-profile-v1"
+  );
+
+  // Return cached profile if available.
+  const cachedResponse = await cache.match(cacheKey);
+
+  if (cachedResponse) {
+    const response = new Response(cachedResponse.body, cachedResponse);
+    response.headers.set("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+    response.headers.set("Vary", "Origin");
+    response.headers.set("X-Cache", "HIT");
+    return response;
+  }
+
+  try {
+    const apiResponse = await fetch(
+      `https://api.monkeytype.com/users/${encodeURIComponent(USERNAME)}/profile`,
+      {
+        headers: {
+          Authorization: `ApeKey ${env.MONKEYTYPE_API_KEY}`,
+        },
+      }
+    );
+
+    if (!apiResponse.ok) {
+      return jsonResponse(
+        {
+          error: "Monkeytype API request failed",
+          status: apiResponse.status,
+        },
+        502,
+        headers
+      );
+    }
+
+    const data = await apiResponse.json();
+
+    const response = jsonResponse(data, 200, {
+      ...headers,
+      "Cache-Control": `public, max-age=${CACHE_TTL}`,
+      "X-Cache": "MISS",
+    });
+
+    // Cache only successful responses.
+    ctx.waitUntil(
+      cache.put(cacheKey, response.clone())
+    );
+
+    return response;
+  } catch (error) {
+    return jsonResponse(
+      { error: "Unable to fetch Monkeytype profile" },
+      502,
+      headers
+    );
+  }
+}
