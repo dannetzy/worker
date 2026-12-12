@@ -2,7 +2,25 @@
 const USERNAME = "DannnTzy";
 const CACHE_TTL = 60 * 60; // 1 hour
 
-const ALLOWED_ORIGIN = "https://danne.my.id";
+const ALLOWED_ORIGINS = [
+  "https://danne.my.id",
+];
+
+function isAllowedOrigin(origin) {
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+
+    return (
+      (url.hostname === "localhost" ||
+       url.hostname === "127.0.0.1") &&
+      url.protocol === "http:"
+    );
+  } catch {
+    return false;
+  }
+}
 
 function corsHeaders(origin) {
   return {
@@ -26,12 +44,12 @@ function jsonResponse(data, status, headers = {}) {
 export async function handleMonkeytype(request, env, ctx) {
   const origin = request.headers.get("Origin");
 
-  // Only allow requests from your website.
-  if (origin && origin !== ALLOWED_ORIGIN) {
+    if (origin && !isAllowedOrigin(origin)) {
     return jsonResponse({ error: "Origin not allowed" }, 403);
-  }
+    }
 
-  const headers = corsHeaders(ALLOWED_ORIGIN);
+    const allowedOrigin = origin || ALLOWED_ORIGINS[0];
+    const headers = corsHeaders(allowedOrigin);
 
   // Handle browser CORS preflight.
   if (request.method === "OPTIONS") {
@@ -64,7 +82,7 @@ export async function handleMonkeytype(request, env, ctx) {
 
   if (cachedResponse) {
     const response = new Response(cachedResponse.body, cachedResponse);
-    response.headers.set("Access-Control-Allow-Origin", ALLOWED_ORIGIN);
+    response.headers.set("Access-Control-Allow-Origin", allowedOrigin);
     response.headers.set("Vary", "Origin");
     response.headers.set("X-Cache", "HIT");
     return response;
