@@ -56,7 +56,7 @@ export async function handleMonkeytype(request, env, ctx) {
 
   const cache = caches.default;
   const cacheKey = new Request(
-    "https://api.danne.my.id/cache/monkeytype-profile-v1"
+    "https://api.mdannefebrian.workers.dev/cache/monkeytype-profile-v1"
   );
 
   // Return cached profile if available.
