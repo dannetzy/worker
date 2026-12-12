@@ -44,14 +44,13 @@ function jsonResponse(data, status, headers = {}) {
 export async function handleMonkeytype(request, env, ctx) {
   const origin = request.headers.get("Origin");
 
-    if (origin && !isAllowedOrigin(origin)) {
+  if (origin && !isAllowedOrigin(origin)) {
     return jsonResponse({ error: "Origin not allowed" }, 403);
-    }
+  }
 
-    const allowedOrigin = origin || ALLOWED_ORIGINS[0];
-    const headers = corsHeaders(allowedOrigin);
+  const allowedOrigin = origin || ALLOWED_ORIGINS[0];
+  const headers = corsHeaders(allowedOrigin);
 
-  // Handle browser CORS preflight.
   if (request.method === "OPTIONS") {
     return new Response(null, { headers });
   }
@@ -73,18 +72,24 @@ export async function handleMonkeytype(request, env, ctx) {
   }
 
   const cache = caches.default;
+
   const cacheKey = new Request(
     "https://api.mdannefebrian.workers.dev/cache/monkeytype-profile-v1"
   );
 
-  // Return cached profile if available.
+  const staleCacheKey = new Request(
+    "https://api.mdannefebrian.workers.dev/cache/monkeytype-profile-stale-v1"
+  );
+
   const cachedResponse = await cache.match(cacheKey);
 
   if (cachedResponse) {
     const response = new Response(cachedResponse.body, cachedResponse);
+
     response.headers.set("Access-Control-Allow-Origin", allowedOrigin);
     response.headers.set("Vary", "Origin");
     response.headers.set("X-Cache", "HIT");
+
     return response;
   }
 
@@ -99,6 +104,18 @@ export async function handleMonkeytype(request, env, ctx) {
     );
 
     if (!apiResponse.ok) {
+      const staleResponse = await cache.match(staleCacheKey);
+
+      if (staleResponse) {
+        const response = new Response(staleResponse.body, staleResponse);
+
+        response.headers.set("Access-Control-Allow-Origin", allowedOrigin);
+        response.headers.set("Vary", "Origin");
+        response.headers.set("X-Cache", "STALE");
+
+        return response;
+      }
+
       return jsonResponse(
         {
           error: "Monkeytype API request failed",
@@ -117,13 +134,37 @@ export async function handleMonkeytype(request, env, ctx) {
       "X-Cache": "MISS",
     });
 
-    // Cache only successful responses.
     ctx.waitUntil(
-      cache.put(cacheKey, response.clone())
+      Promise.all([
+        cache.put(cacheKey, response.clone()),
+
+        cache.put(
+          staleCacheKey,
+          new Response(JSON.stringify(data), {
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "public, max-age=86400",
+            },
+          })
+        ),
+      ])
     );
 
     return response;
+
   } catch (error) {
+    const staleResponse = await cache.match(staleCacheKey);
+
+    if (staleResponse) {
+      const response = new Response(staleResponse.body, staleResponse);
+
+      response.headers.set("Access-Control-Allow-Origin", allowedOrigin);
+      response.headers.set("Vary", "Origin");
+      response.headers.set("X-Cache", "STALE");
+
+      return response;
+    }
+
     return jsonResponse(
       { error: "Unable to fetch Monkeytype profile" },
       502,
