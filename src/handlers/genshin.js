@@ -8,9 +8,27 @@ const NAMECARDS_URL =
 
 const ALLOWED_ORIGINS = new Set([
   "https://danne.my.id",
-  "http://localhost",
-  "http://127.0.0.1",
 ]);
+
+function isAllowedOrigin(origin) {
+  if (!origin) return false;
+
+  try {
+    const url = new URL(origin);
+
+    // Allow localhost and 127.0.0.1 on any port.
+    if (
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(url.hostname)
+    ) {
+      return true;
+    }
+
+    return ALLOWED_ORIGINS.has(origin);
+  } catch {
+    return false;
+  }
+}
 
 function corsHeaders(origin) {
   const headers = new Headers({
@@ -20,7 +38,7 @@ function corsHeaders(origin) {
     "Vary": "Origin",
   });
 
-  if (ALLOWED_ORIGINS.has(origin)) {
+  if (isAllowedOrigin(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
   }
 
@@ -153,9 +171,9 @@ export async function handleGenshin(request, env) {
     return errorResponse("Method not allowed", 405, origin);
   }
 
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+    if (origin && !isAllowedOrigin(origin)) {
     return errorResponse("Origin not allowed", 403, origin);
-  }
+    }
 
   const uid = String(env.GENSHIN_UID ?? "").trim();
 
