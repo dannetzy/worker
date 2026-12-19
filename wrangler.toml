@@ -1,3 +1,6 @@
 name = "api"
 main = "src/index.js"
 compatibility_date = "2026-12-12"
+
+[vars]
+GENSHIN_UID = 757577759

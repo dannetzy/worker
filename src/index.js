@@ -1,4 +1,5 @@
 import { handleMonkeytype } from "./handlers/monkeytype.js";
+import { handleGenshin } from "./handlers/genshin.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -7,6 +8,9 @@ export default {
     switch (url.pathname) {
       case "/monkeytype":
         return handleMonkeytype(request, env, ctx);
+
+      case "/genshin":
+        return handleGenshin(request, env, ctx);
 
       default:
         return new Response("Not found", { status: 404 });
